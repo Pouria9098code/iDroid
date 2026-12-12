@@ -51,6 +51,7 @@ final class Gpu {
      */
     static final String TURNIP = "libvulkan_freedreno.so";
     private static final String SHIM = "libidroid_vulkan.so";
+    private static final String PANVK = "libvulkan_panfrost.so";
     /** Beside the root: the driver the last host that took a device had, "turnip" or "system". */
     private static final String DRIVER = "gpu-driver";
 
@@ -107,9 +108,8 @@ final class Gpu {
                 if (!hasMacBundle) return Collections.emptyList();
             }
             log.delete();
-            boolean watch = Device.current(c) == Device.WATCH;
             boolean stuck = false;
-            for (int pass = 0; pass < (watch ? 2 : 1) && !stuck; pass++)
+            for (int pass = 0; pass < 2 && !stuck; pass++)
             for (boolean turnip : drivers(c, home)) {
                 boolean small = pass == 1;
                 // The frames go to this app's window through the relay the package carries for a
@@ -176,9 +176,8 @@ final class Gpu {
         new File(dir, "tmp").mkdirs();
         log.delete();
         try {
-            boolean watch = Device.current(c) == Device.WATCH;
             boolean stuck = false;
-            for (int pass = 0; pass < (watch ? 2 : 1) && !stuck; pass++)
+            for (int pass = 0; pass < 2 && !stuck; pass++)
             for (boolean turnip : drivers(c, null)) {
                 List<String> cmd = new ArrayList<>();
                 cmd.add(host.getPath());
@@ -210,8 +209,9 @@ final class Gpu {
      */
     private static List<Boolean> drivers(Context c, File home) {
         boolean carried = carriesTurnip(c);
-        boolean last = carried && home != null
-                && Kernel.lines(new File(home, DRIVER)).equals(java.util.Arrays.asList("turnip", stamp(c)));
+        // A package with PanVK (Mali) tries it first.
+        boolean last = carried && (carriesPanvk(c) || home != null
+                && Kernel.lines(new File(home, DRIVER)).equals(java.util.Arrays.asList("turnip", stamp(c))));
         List<Boolean> order = new ArrayList<>();
         order.add(last);
         if (carried) order.add(!last);
@@ -220,7 +220,12 @@ final class Gpu {
 
     static boolean carriesTurnip(Context c) {
         File libs = new File(c.getApplicationInfo().nativeLibraryDir);
-        return new File(libs, TURNIP).exists() && new File(libs, SHIM).exists();
+        return (new File(libs, TURNIP).exists() || carriesPanvk(c)) && new File(libs, SHIM).exists();
+    }
+
+    /** Mesa's PanVK for Mali on the vendor's kbase kernel driver, loaded in Turnip's place. */
+    private static boolean carriesPanvk(Context c) {
+        return new File(c.getApplicationInfo().nativeLibraryDir, PANVK).exists();
     }
 
     /**
@@ -234,6 +239,7 @@ final class Gpu {
         List<String> o = new ArrayList<>();
         if (!turnip) return o;
         for (String env : TurnipMode.current(c).env) Collections.addAll(o, "--env", env);
+        if (carriesPanvk(c)) Collections.addAll(o, "--env", "IDROID_VULKAN_DRIVER_NAME=" + PANVK);
         Collections.addAll(o, "--driver", c.getApplicationInfo().nativeLibraryDir);
         return o;
     }
