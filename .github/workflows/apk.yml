@@ -139,6 +139,13 @@ jobs:
           python3 -m pip install --user --break-system-packages mako packaging pyyaml
           PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH" scripts/build-gpu.sh driver
 
+      - name: PanVK for Mali
+        run: |
+          mkdir -p build/gpu/driver
+          curl -sSfL -o "$RUNNER_TEMP/panvk.zip" https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip
+          echo "7e2e9987bbebefb06f52b2570e61e6208503d4d3a10a395b97aea9b6e1fad9e4  $RUNNER_TEMP/panvk.zip" | shasum -a 256 -c -
+          unzip -o -j "$RUNNER_TEMP/panvk.zip" libvulkan_panfrost.so -d build/gpu/driver
+
       - name: Signing key
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
